@@ -25,15 +25,27 @@ body {
   position: fixed;
   top: 15px;
   left: 15px;
-  color: white;
-  background: #101820dd;
+  z-index: 5;
   padding: 12px 16px;
   border-radius: 10px;
-  z-index: 2;
+  background: #101820dd;
+  color: white;
   line-height: 1.6;
 }
 
 #hud strong { color: #f5c542; }
+
+#loading {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #101820;
+  color: white;
+  z-index: 10;
+  text-align: center;
+  padding: 20px;
+}
 
 #controls {
   position: fixed;
@@ -42,7 +54,7 @@ body {
   transform: translateX(-50%);
   display: flex;
   gap: 10px;
-  z-index: 3;
+  z-index: 5;
 }
 
 button {
@@ -62,11 +74,18 @@ button:active { background: #d39e20; }
 
 <body>
 
+<div id="loading">
+  <div>
+    <h2>LIFE EMPIRE</h2>
+    <p id="loadingText">Loading New York environment...</p>
+  </div>
+</div>
+
 <div id="hud">
   <strong>LIFE EMPIRE</strong><br>
   THE GLOBAL LIFE<br>
   <span>Money: $10,000</span><br>
-  <small>Open World City Prototype</small>
+  <small>New York City Prototype</small>
 </div>
 
 <div id="game"></div>
@@ -78,23 +97,26 @@ button:active { background: #d39e20; }
   <button data-key="right">→</button>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script type="module">
+import * as THREE from
+"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
 
-<script>
+import { GLTFLoader } from
+"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js";
+
 // ==================================
 // GAME WORLD
 // ==================================
 
 const scene = new THREE.Scene();
-
 scene.background = new THREE.Color(0x87ceeb);
-scene.fog = new THREE.Fog(0x87ceeb, 50, 180);
+scene.fog = new THREE.Fog(0x87ceeb, 100, 500);
 
 const camera = new THREE.PerspectiveCamera(
   65,
   window.innerWidth / window.innerHeight,
   0.1,
-  500
+  2000
 );
 
 const renderer = new THREE.WebGLRenderer({
@@ -103,16 +125,24 @@ const renderer = new THREE.WebGLRenderer({
 
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 document.getElementById("game").appendChild(renderer.domElement);
 
-// Lighting
-scene.add(
-  new THREE.HemisphereLight(0xffffff, 0x667788, 2)
-);
+// ==================================
+// LIGHTING
+// ==================================
 
-const sun = new THREE.DirectionalLight(0xffffff, 2);
-sun.position.set(30, 60, 20);
+scene.add(new THREE.HemisphereLight(
+  0xffffff,
+  0x667788,
+  2
+));
+
+const sun = new THREE.DirectionalLight(0xffffff, 2.5);
+sun.position.set(100, 150, 100);
+sun.castShadow = true;
 scene.add(sun);
 
 // ==================================
@@ -120,121 +150,92 @@ scene.add(sun);
 // ==================================
 
 const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(200, 200),
-  new THREE.MeshStandardMaterial({
-    color: 0x668b55
-  })
+  new THREE.PlaneGeometry(2000, 2000),
+  new THREE.MeshStandardMaterial({ color: 0x668b55 })
 );
 
 ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.05;
+ground.receiveShadow = true;
 scene.add(ground);
 
 // ==================================
-// ROADS
+// NEW YORK ENVIRONMENT
 // ==================================
 
-function road(x, z, width, length) {
+const cityGroup = new THREE.Group();
+scene.add(cityGroup);
 
-  const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(width, length),
-    new THREE.MeshStandardMaterial({
-      color: 0x30343b
-    })
-  );
+const loadingText = document.getElementById("loadingText");
+const loader = new GLTFLoader();
 
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(x, 0.03, z);
+let cityLoaded = false;
+let cityScale = 1;
 
-  scene.add(mesh);
-}
+loader.load(
+  "./new-york-city-block.glb",
 
-road(0, 0, 14, 200);
-road(0, 0, 200, 14);
+  function(gltf) {
 
-// Road markings
-for (let i = -90; i <= 90; i += 12) {
+    const city = gltf.scene;
 
-  const line = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.35, 5),
-    new THREE.MeshBasicMaterial({
-      color: 0xffffff
-    })
-  );
+    // Measure the original model
+    const box = new THREE.Box3().setFromObject(city);
+    const size = box.getSize(new THREE.Vector3());
 
-  line.rotation.x = -Math.PI / 2;
-  line.position.set(0, 0.06, i);
+    // Scale the model to a practical city-block size
+    const largest = Math.max(size.x, size.y, size.z);
 
-  scene.add(line);
-}
-
-// ==================================
-// CITY BUILDINGS
-// ==================================
-
-const colors = [
-  0xd9d4c7,
-  0xc5cbd1,
-  0xb9a58b,
-  0x9caeb5,
-  0xe0d0bd
-];
-
-function building(x, z, w, h, d, color) {
-
-  const house = new THREE.Mesh(
-    new THREE.BoxGeometry(w, h, d),
-    new THREE.MeshStandardMaterial({
-      color: color
-    })
-  );
-
-  house.position.set(x, h / 2, z);
-  scene.add(house);
-
-  // Windows
-  for (let y = 2; y < h - 1; y += 3) {
-
-    for (let wx = -w / 2 + 1; wx < w / 2 - 0.5; wx += 2.5) {
-
-      const windowMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(1.1, 1.3, 0.08),
-        new THREE.MeshStandardMaterial({
-          color: 0x8ed8ee,
-          emissive: 0x173c4c
-        })
-      );
-
-      windowMesh.position.set(
-        x + wx,
-        y,
-        z + d / 2 + 0.05
-      );
-
-      scene.add(windowMesh);
-    }
-  }
-}
-
-for (let x = -40; x <= 40; x += 20) {
-
-  for (let z = -40; z <= 40; z += 20) {
-
-    if (Math.abs(x) < 12 || Math.abs(z) < 12) {
-      continue;
+    if (largest > 0) {
+      cityScale = 100 / largest;
     }
 
-    const h = 8 + Math.random() * 20;
+    city.scale.setScalar(cityScale);
 
-    building(
-      x,
-      z,
-      10,
-      h,
-      10,
-      colors[Math.floor(Math.random() * colors.length)]
-    );
+    // Center the model horizontally
+    const scaledBox = new THREE.Box3().setFromObject(city);
+    const center = scaledBox.getCenter(new THREE.Vector3());
+
+    city.position.x -= center.x;
+    city.position.z -= center.z;
+    city.position.y -= scaledBox.min.y;
+
+    city.traverse(function(object) {
+      if (object.isMesh) {
+        object.castShadow = true;
+        object.receiveShadow = true;
+      }
+    });
+
+    cityGroup.add(city);
+    cityLoaded = true;
+
+    loadingText.textContent = "New York environment loaded!";
+
+    setTimeout(() => {
+      document.getElementById("loading").style.display = "none";
+    }, 700);
+
+  },
+
+  function(progress) {
+    if (progress.total > 0) {
+      const percent = Math.round(
+        progress.loaded / progress.total * 100
+      );
+
+      loadingText.textContent =
+        "Loading New York: " + percent + "%";
+    }
+  },
+
+  function(error) {
+    console.error("City model loading failed:", error);
+
+    loadingText.textContent =
+      "Could not load New York model. Check the GLB file path.";
   }
-}
+);
 
 // ==================================
 // PLAYER CHARACTER
@@ -243,8 +244,7 @@ for (let x = -40; x <= 40; x += 20) {
 const player = new THREE.Group();
 
 const skin = new THREE.MeshStandardMaterial({
-  color: 0x8d5638,
-  roughness: 0.85
+  color: 0x8d5638
 });
 
 const shirt = new THREE.MeshStandardMaterial({
@@ -268,15 +268,11 @@ const eyeMat = new THREE.MeshStandardMaterial({
 });
 
 function addPart(geometry, material, x, y, z, parent = player) {
-
   const mesh = new THREE.Mesh(geometry, material);
-
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
-
   parent.add(mesh);
-
   return mesh;
 }
 
@@ -310,7 +306,7 @@ addPart(
   0, 2.59, 0
 );
 
-// Hair at back
+// Back hair
 addPart(
   new THREE.BoxGeometry(0.58, 0.18, 0.25),
   hair,
@@ -393,7 +389,6 @@ for (const leg of [leftLeg, rightLeg]) {
   leg.add(shoe);
 }
 
-// Player position
 player.position.set(0, 0, 8);
 scene.add(player);
 
@@ -405,14 +400,12 @@ camera.position.set(0, 7, 20);
 camera.lookAt(player.position);
 
 // ==================================
-// PLAYER MOVEMENT
+// MOBILE AND KEYBOARD CONTROLS
 // ==================================
 
 const keys = {};
 
-const buttons = document.querySelectorAll("button");
-
-buttons.forEach(button => {
+document.querySelectorAll("button").forEach(button => {
 
   const key = button.dataset.key;
 
@@ -421,12 +414,10 @@ buttons.forEach(button => {
     keys[key] = true;
   });
 
-  ["pointerup", "pointerleave", "pointercancel"].forEach(eventName => {
-
-    button.addEventListener(eventName, () => {
+  ["pointerup", "pointerleave", "pointercancel"].forEach(name => {
+    button.addEventListener(name, () => {
       keys[key] = false;
     });
-
   });
 });
 
@@ -449,6 +440,7 @@ function animate() {
   requestAnimationFrame(animate);
 
   const delta = clock.getDelta();
+  const time = clock.elapsedTime;
   const speed = 7 * delta;
 
   let moving = false;
@@ -473,7 +465,6 @@ function animate() {
     moving = true;
   }
 
-  // Keep the character inside the city
   player.position.x = THREE.MathUtils.clamp(
     player.position.x, -95, 95
   );
@@ -483,8 +474,6 @@ function animate() {
   );
 
   // Walking animation
-  const time = clock.elapsedTime;
-
   if (moving) {
 
     leftLeg.rotation.x = Math.sin(time * 9) * 0.45;
@@ -520,7 +509,7 @@ function animate() {
 animate();
 
 // ==================================
-// SCREEN RESIZE
+// RESIZE
 // ==================================
 
 window.addEventListener("resize", () => {
@@ -532,7 +521,6 @@ window.addEventListener("resize", () => {
     window.innerWidth,
     window.innerHeight
   );
-
 });
 
 </script>
